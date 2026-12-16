@@ -33,6 +33,11 @@ on:
         description: "Name of the CMakePresets.json configure preset to use. CommonLibSSE-NG builds every enabled edition (SE/AE/VR) from this one preset - there's no per-edition preset anymore."
         required: false
         default: 'vs2026-windows-vcpkg'
+      SETUP_MSVC_ENVIRONMENT:
+        type: string
+        description: "Whether to load the MSVC developer environment (vcvars) before configuring. 'auto' detects it from the configure preset's generator: Visual Studio generators don't need it, others (e.g. Ninja) expect cl.exe on PATH. Use 'true' or 'false' to override the detection."
+        required: false
+        default: 'auto'
       CMAKE_BUILD_PRESET:
         type: string
         description: "Name of the CMakePresets.json build preset to use. Leave blank to build CMAKE_BINARY_DIR directly with CMAKE_BUILD_CONFIGURATION instead."
@@ -170,6 +175,12 @@ jobs:
         uses: lukka/run-vcpkg@v11
         with:
           vcpkgJsonGlob: '${{ inputs.VCPKG_MANIFEST_PATH }}'
+
+      - name: Setup MSVC environment
+        uses: adya/pack-skse-mod/.github/actions/setup-msvc@ng
+        with:
+          preset: ${{ inputs.CMAKE_CONFIG_PRESET }}
+          mode: ${{ inputs.SETUP_MSVC_ENVIRONMENT }}
 
       - name: Configure CMake
         shell: pwsh

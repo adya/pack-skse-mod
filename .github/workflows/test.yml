@@ -1,0 +1,80 @@
+name: Test
+
+on:
+  workflow_call:
+    inputs:
+      CMAKE_CONFIG_PRESET:
+        type: string
+        description: "Name of the CMakePresets.json configure preset to use. It must enable the project's tests."
+        required: true
+      CMAKE_BUILD_PRESET:
+        type: string
+        description: "Name of the CMakePresets.json build preset to use. Point it at the test targets only to avoid building the whole plugin. Leave blank to build the whole binary dir."
+        required: false
+        default: ''
+      CMAKE_TEST_PRESET:
+        type: string
+        description: "Name of the CMakePresets.json test preset to run with ctest."
+        required: true
+      CMAKE_BUILD_CONFIGURATION:
+        type: string
+        description: "Configuration to build when no build preset is given."
+        required: false
+        default: 'Release'
+      CMAKE_BINARY_DIR:
+        type: string
+        description: "Directory where CMake outputs build files. Used when no build preset is given."
+        required: false
+        default: 'build'
+      SETUP_MSVC_ENVIRONMENT:
+        type: string
+        description: "Whether to load the MSVC developer environment. 'auto' detects it from the configure preset's generator, 'true' or 'false' override the detection."
+        required: false
+        default: 'auto'
+      VCPKG_MANIFEST_PATH:
+        type: string
+        description: "vcpkg manifest glob used to install dependencies for the build."
+        required: false
+        default: 'vcpkg.json'
+    secrets:
+      GIT_SSH_KEY:
+        description: "Public part of the Deploy Key used to checkout the repository or any submodules that use SSH."
+        required: false
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ssh-key: ${{ secrets.GIT_SSH_KEY }}
+          submodules: recursive
+
+      - name: Setup vcpkg
+        uses: lukka/run-vcpkg@v11
+        with:
+          vcpkgJsonGlob: '${{ inputs.VCPKG_MANIFEST_PATH }}'
+
+      - name: Setup MSVC environment
+        uses: adya/pack-skse-mod/.github/actions/setup-msvc@ng
+        with:
+          preset: ${{ inputs.CMAKE_CONFIG_PRESET }}
+          mode: ${{ inputs.SETUP_MSVC_ENVIRONMENT }}
+
+      - name: Configure
+        shell: pwsh
+        run: cmake --preset ${{ inputs.CMAKE_CONFIG_PRESET }}
+
+      - name: Build (via build preset)
+        if: inputs.CMAKE_BUILD_PRESET != ''
+        shell: pwsh
+        run: cmake --build --preset ${{ inputs.CMAKE_BUILD_PRESET }}
+
+      - name: Build (via binary dir)
+        if: inputs.CMAKE_BUILD_PRESET == ''
+        shell: pwsh
+        run: cmake --build ${{ inputs.CMAKE_BINARY_DIR }} --config ${{ inputs.CMAKE_BUILD_CONFIGURATION }}
+
+      - name: Test
+        shell: pwsh
+        run: ctest --preset ${{ inputs.CMAKE_TEST_PRESET }}

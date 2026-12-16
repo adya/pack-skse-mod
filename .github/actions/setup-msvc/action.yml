@@ -1,0 +1,52 @@
+name: Setup MSVC environment
+description: Loads the MSVC developer environment (vcvars) when the configure preset's generator needs it. Visual Studio generators locate the compiler themselves; others (e.g. Ninja) expect cl.exe on PATH.
+
+inputs:
+  preset:
+    description: "Name of the CMakePresets.json configure preset whose generator decides whether the environment is needed."
+    required: true
+  mode:
+    description: "'auto' detects the need from the preset's generator (following inherits and include), 'true' always loads the environment, 'false' never does."
+    required: false
+    default: 'auto'
+
+runs:
+  using: composite
+  steps:
+    - name: Detect configure preset generator
+      id: generator
+      if: inputs.mode == 'auto'
+      shell: pwsh
+      run: |
+        $preset = "${{ inputs.preset }}"
+        function Read-Presets($path) {
+          $json = Get-Content $path -Raw | ConvertFrom-Json
+          $all = @{}
+          foreach ($p in $json.configurePresets) { $all[$p.name] = $p }
+          foreach ($inc in $json.include) {
+            $incPath = Join-Path (Split-Path $path) $inc
+            foreach ($kv in (Read-Presets $incPath).GetEnumerator()) { $all[$kv.Key] = $kv.Value }
+          }
+          return $all
+        }
+        function Find-Generator($name, $all) {
+          $p = $all[$name]
+          if ($null -eq $p) { return $null }
+          if ($p.generator) { return $p.generator }
+          foreach ($parent in @($p.inherits)) {
+            if (-not $parent) { continue }
+            $g = Find-Generator $parent $all
+            if ($g) { return $g }
+          }
+          return $null
+        }
+        $generator = Find-Generator $preset (Read-Presets 'CMakePresets.json')
+        $needs = [bool]$generator -and ($generator -notlike 'Visual Studio*')
+        Write-Host "Preset '$preset' generator: '$generator' -> MSVC environment needed: $needs"
+        "NEEDS_MSVC=$($needs.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+
+    - name: Setup MSVC environment
+      if: inputs.mode == 'true' || steps.generator.outputs.NEEDS_MSVC == 'true'
+      uses: ilammy/msvc-dev-cmd@v1
+      with:
+        arch: x64

@@ -112,6 +112,12 @@ jobs:
 > Note: **Build Presets** are an opt-in feature, if this preset is not specified then the workflow will perform `cmake --build $BINARY_DIR --config Release`. 
 > If your `CMakePresets.json` provides a build preset you can set it via this parameter and the workflow will do `cmake --build --preset $BUILD_PRESET` instead - though the two are equivalent unless your build preset does more than just select a configuration.
 
+> Note: Presets that use a non-Visual Studio generator (e.g. `Ninja Multi-Config`) need the MSVC developer environment on `PATH`. The workflow detects this from the configure preset's generator (following `inherits` and `include`) and loads the environment automatically, so Visual Studio generator presets work unchanged. Use `SETUP_MSVC_ENVIRONMENT: 'true'` or `'false'` to override the detection. Multi-config generators still place output in `<binary dir>/<configuration>`, so the packaging paths are the same.
+```yaml
+    with:
+      CMAKE_CONFIG_PRESET: 'ninja-windows-vcpkg-ci'
+```
+
 ---
 
 ##### Build Configurations
@@ -306,6 +312,36 @@ jobs:
 ```
 
 > Note: By default workflow will use `GENERATE_RELEASE_NOTES: true`.
+
+---
+
+### Tests and Format Checks
+
+Tests and formatting are separate reusable workflows, so each shows up as its own job next to the packaging one and can run on every push, not just on tags:
+
+```yaml
+jobs:
+  tests:
+    uses: adya/pack-skse-mod/.github/workflows/test.yml@ng
+    with:
+      CMAKE_CONFIG_PRESET: 'ninja-windows-vcpkg'      # must enable the tests
+      CMAKE_BUILD_PRESET: 'ninja-windows-vcpkg-tests' # optional, point it at the test targets only
+      CMAKE_TEST_PRESET: 'ninja-windows-vcpkg-tests-ci'
+
+  format:
+    uses: adya/pack-skse-mod/.github/workflows/format.yml@ng
+    with:
+      CLANG_FORMAT_VERSION: '22.1.8'
+
+  build:
+    needs: [tests, format] # optional, gate packaging on them
+    if: github.ref_type == 'tag'
+    uses: adya/pack-skse-mod/.github/workflows/pack.yml@ng
+    with:
+      MOD_NAME: "My SKSE Mod"
+```
+
+`test.yml` configures, builds and runs `ctest` with the given presets, and loads the MSVC environment the same way as `pack.yml` (see [CMake Presets](#cmake-presets)). `format.yml` runs `clang-format --dry-run --Werror` over the files tracked by the repository itself (submodules are skipped); `FILE_PATTERNS` changes which files, `*.h *.hpp *.cpp *.c` by default.
 
 ---
 

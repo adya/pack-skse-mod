@@ -1,0 +1,28 @@
+name: Format
+
+on:
+  workflow_call:
+    inputs:
+      CLANG_FORMAT_VERSION:
+        type: string
+        description: "Version of clang-format to check with, installed from PyPI. Pin it to the version your pre-commit hook uses."
+        required: true
+      FILE_PATTERNS:
+        type: string
+        description: "Space-separated git pathspecs of the files to check. Only files tracked by the repository itself are checked, submodules are skipped."
+        required: false
+        default: '*.h *.hpp *.cpp *.c'
+
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install clang-format
+        run: pip install clang-format==${{ inputs.CLANG_FORMAT_VERSION }}
+
+      - name: Check formatting
+        run: |
+          set -f
+          git ls-files -z -- ${{ inputs.FILE_PATTERNS }} | xargs -0 --no-run-if-empty clang-format --dry-run --Werror -style=file
